@@ -28,10 +28,8 @@ npm run app:build:windows
 
 At runtime, the app resolves the `usearch12` executable in this order:
 
-1. The executable path entered in the UI.
-2. The `USEARCH12_BIN` environment variable.
-3. The bundled engine in the packaged desktop app (`usearch12` on macOS/Linux, `usearch12.exe` on Windows).
-4. The platform default from the process `PATH`.
+1. The bundled engine in the packaged desktop app (`usearch12` on macOS/Linux, `usearch12.exe` on Windows).
+2. In debug builds only, the repository `bin/usearch12` or `bin/usearch12.exe` development engine.
 
 From the repository root, a local macOS/Linux engine can be built with:
 
@@ -47,11 +45,7 @@ bin/usearch12.exe
 
 It also writes `bin/usearch12` as a compatibility copy for resource bundling.
 
-`npm run app:dev`, `npm run app:build`, `npm run app:build:ci`, `npm run app:build:windows`, and `npm run verify` run the engine build step automatically. Development mode can use the bundled engine when Tauri resources are available, or this path can be entered in the UI executable field:
-
-```text
-/Users/zhuwei11/Documents/ai_projects/usearch-desktop/bin/usearch12
-```
+`npm run app:dev`, `npm run app:build`, `npm run app:build:ci`, `npm run app:build:windows`, and `npm run verify` run the engine build step automatically.
 
 ## Windows GitHub Actions Build
 

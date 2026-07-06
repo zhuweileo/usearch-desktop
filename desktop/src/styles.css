@@ -266,6 +266,32 @@ select {
   outline: 0;
 }
 
+.directory-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.directory-value {
+  height: 38px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: 1px solid #cfd7e3;
+  border-radius: 6px;
+  padding: 0 10px;
+  color: #253044;
+  background: #f8fafc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.directory-value.empty {
+  color: #7a8698;
+}
+
 .preview-block {
   margin: 14px;
   display: grid;

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Allow the local desktop window to use the core IPC APIs required by USEARCH Desktop.",
   "windows": ["*"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:allow-open"]
 }

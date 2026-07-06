@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader, Read},
+    path::PathBuf,
     process::{Command, Stdio},
     thread,
 };
@@ -9,7 +10,6 @@ use tauri::{AppHandle, Emitter, Manager};
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RunRequest {
-    executable_path: Option<String>,
     working_directory: Option<String>,
     args: Vec<String>,
 }
@@ -26,37 +26,49 @@ struct RunResult {
     success: bool,
 }
 
-fn bundled_executable_path(app: &AppHandle) -> Option<String> {
-    let resource_dir = app.path().resource_dir().ok()?;
-    let candidates = if cfg!(windows) {
+fn engine_candidate_names() -> [&'static str; 2] {
+    if cfg!(windows) {
         ["usearch12.exe", "usearch12"]
     } else {
         ["usearch12", "usearch12.exe"]
-    };
-
-    candidates.iter().find_map(|candidate| {
-        let path = resource_dir.join(candidate);
-        path.is_file().then(|| path.to_string_lossy().into_owned())
-    })
-}
-
-fn default_executable_name() -> &'static str {
-    if cfg!(windows) {
-        "usearch12.exe"
-    } else {
-        "usearch12"
     }
 }
 
-fn executable_path(app: &AppHandle, request: &RunRequest) -> String {
-    request
-        .executable_path
-        .as_ref()
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| value.trim().to_owned())
-        .or_else(|| std::env::var("USEARCH12_BIN").ok())
-        .or_else(|| bundled_executable_path(app))
-        .unwrap_or_else(|| default_executable_name().to_owned())
+fn first_existing_path(paths: impl IntoIterator<Item = PathBuf>) -> Option<String> {
+    paths
+        .into_iter()
+        .find(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+fn bundled_executable_path(app: &AppHandle) -> Option<String> {
+    let resource_dir = app.path().resource_dir().ok()?;
+    first_existing_path(
+        engine_candidate_names()
+            .iter()
+            .map(|candidate| resource_dir.join(*candidate)),
+    )
+}
+
+#[cfg(debug_assertions)]
+fn development_executable_path() -> Option<String> {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    first_existing_path(
+        engine_candidate_names()
+            .iter()
+            .map(|candidate| repo_root.join("bin").join(*candidate)),
+    )
+}
+
+#[cfg(not(debug_assertions))]
+fn development_executable_path() -> Option<String> {
+    None
+}
+
+fn executable_path(app: &AppHandle) -> Result<String, String> {
+    bundled_executable_path(app)
+        .or_else(development_executable_path)
+        .ok_or_else(|| "bundled usearch12 engine was not found".to_owned())
 }
 
 fn stream_output<R>(app: AppHandle, stream: &'static str, reader: R) -> thread::JoinHandle<()>
@@ -92,7 +104,7 @@ where
 }
 
 fn run_usearch_blocking(app: AppHandle, request: RunRequest) -> Result<RunResult, String> {
-    let executable = executable_path(&app, &request);
+    let executable = executable_path(&app)?;
     let mut command = Command::new(executable);
     command.args(&request.args);
     command.stdout(Stdio::piped());
@@ -144,6 +156,7 @@ async fn run_usearch(app: AppHandle, request: RunRequest) -> Result<RunResult, S
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![run_usearch])
         .run(tauri::generate_context!())
         .expect("error while running USEARCH Desktop");

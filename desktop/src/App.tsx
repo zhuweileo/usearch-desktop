@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   Clipboard,
+  FolderOpen,
   Play,
   RotateCcw,
   Search,
@@ -66,7 +68,6 @@ function App() {
   const [optionFilter, setOptionFilter] = useState("");
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
-  const [executablePath, setExecutablePath] = useState("");
   const [workingDirectory, setWorkingDirectory] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
   const [isRunning, setIsRunning] = useState(false);
@@ -123,7 +124,7 @@ function App() {
     [optionValues, primaryValue, selectedCommand],
   );
 
-  const preview = useMemo(() => commandPreview(executablePath, args), [args, executablePath]);
+  const preview = useMemo(() => commandPreview(args), [args]);
 
   function setOption(option: OptionDefinition, value: OptionValue) {
     setOptionValues((current) => ({
@@ -143,6 +144,30 @@ function App() {
     await navigator.clipboard.writeText(preview);
   }
 
+  async function chooseWorkingDirectory() {
+    if (!hasTauriRuntime()) {
+      setLogs((items) => [
+        ...items,
+        "[error] Folder selection is only available inside the Tauri desktop app.",
+      ]);
+      return;
+    }
+
+    try {
+      const selected = await open({
+        directory: true,
+        multiple: false,
+        title: "Select working directory",
+      });
+
+      if (typeof selected === "string") {
+        setWorkingDirectory(selected);
+      }
+    } catch (error) {
+      setLogs((items) => [...items, `[error] Failed to open folder picker: ${String(error)}`]);
+    }
+  }
+
   async function runCommand() {
     setIsRunning(true);
     setLastResult(null);
@@ -160,7 +185,6 @@ function App() {
     try {
       const result = await invoke<RunResult>("run_usearch", {
         request: {
-          executablePath: executablePath.trim() || null,
           workingDirectory: workingDirectory.trim() || null,
           args,
         },
@@ -247,21 +271,30 @@ function App() {
             </div>
 
             <label className="field">
-              <span>Executable path</span>
-              <input
-                value={executablePath}
-                onChange={(event) => setExecutablePath(event.target.value)}
-                placeholder="usearch12 or /path/to/usearch12"
-              />
-            </label>
-
-            <label className="field">
               <span>Working directory</span>
-              <input
-                value={workingDirectory}
-                onChange={(event) => setWorkingDirectory(event.target.value)}
-                placeholder="/path/to/project"
-              />
+              <div className="directory-picker">
+                <div className={workingDirectory ? "directory-value" : "directory-value empty"}>
+                  {workingDirectory || "No folder selected"}
+                </div>
+                <button
+                  className="icon-button"
+                  onClick={chooseWorkingDirectory}
+                  title="Choose working directory"
+                  type="button"
+                >
+                  <FolderOpen size={17} aria-hidden="true" />
+                </button>
+                {workingDirectory ? (
+                  <button
+                    className="icon-button"
+                    onClick={() => setWorkingDirectory("")}
+                    title="Clear working directory"
+                    type="button"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
             </label>
 
             <label className="field">

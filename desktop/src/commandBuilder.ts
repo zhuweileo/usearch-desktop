@@ -43,7 +43,6 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
-export function commandPreview(executablePath: string, args: string[]): string {
-  const executable = executablePath.trim() || "usearch12";
-  return [shellQuote(executable), ...args.map(shellQuote)].join(" ");
+export function commandPreview(args: string[]): string {
+  return [shellQuote("usearch12"), ...args.map(shellQuote)].join(" ");
 }
