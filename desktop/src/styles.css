@@ -1,0 +1,384 @@
+:root {
+  color-scheme: light;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #f5f6f8;
+  color: #1d232f;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  margin: 0;
+  min-width: 1000px;
+  min-height: 700px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 280px minmax(720px, 1fr);
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sidebar {
+  border-right: 1px solid #d8dde6;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 20px 18px 14px;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.brand h1,
+.workspace-header h2,
+.pane-title h3 {
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.brand h1 {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
+.brand p,
+.eyebrow,
+.option-row small,
+.command-row small,
+.preview-block span {
+  margin: 0;
+  color: #637083;
+  font-size: 12px;
+}
+
+.search-field {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d5dbe5;
+  background: #ffffff;
+  padding: 0 10px;
+  margin: 14px;
+  border-radius: 6px;
+}
+
+.search-field input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  min-width: 0;
+}
+
+.command-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 14px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.command-row {
+  width: 100%;
+  min-height: 46px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: #252c38;
+}
+
+.command-row span {
+  text-transform: capitalize;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-row:hover {
+  background: #eef4f2;
+}
+
+.command-row.active {
+  background: #dcefe8;
+  color: #0f513f;
+}
+
+.workspace {
+  min-width: 0;
+  height: 100vh;
+  overflow: hidden;
+  padding: 22px;
+}
+
+.workspace-header {
+  height: 62px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.workspace-header h2 {
+  text-transform: capitalize;
+  font-size: 24px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-button,
+.run-button,
+.clear-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1f2937;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.icon-button {
+  width: 38px;
+  height: 38px;
+}
+
+.run-button {
+  height: 38px;
+  gap: 8px;
+  padding: 0 14px;
+  border-color: #17795e;
+  background: #17795e;
+  color: #ffffff;
+}
+
+.run-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(420px, 1.2fr);
+  grid-template-rows: minmax(360px, 1fr) 260px;
+  gap: 16px;
+  height: calc(100vh - 106px);
+  min-height: 590px;
+}
+
+.pane {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid #d9dee8;
+  background: #ffffff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.command-pane,
+.option-pane {
+  display: flex;
+  flex-direction: column;
+}
+
+.option-pane {
+  grid-column: 2;
+}
+
+.log-pane {
+  grid-column: 1 / 3;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-title {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.pane-title h3 {
+  font-size: 15px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+}
+
+.field span {
+  color: #445064;
+  font-size: 13px;
+}
+
+.field input,
+.option-row input[type="text"],
+.option-row input[type="number"],
+.filters select {
+  height: 36px;
+  width: 100%;
+  border: 1px solid #cfd7e3;
+  border-radius: 6px;
+  padding: 0 10px;
+  outline: 0;
+}
+
+.preview-block {
+  margin: 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.preview-block code {
+  min-height: 88px;
+  max-height: 170px;
+  overflow: auto;
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 12px;
+  border-radius: 6px;
+  background: #111827;
+  color: #d6f4e6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 140px 140px;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.option-search {
+  margin: 0;
+}
+
+.option-list {
+  overflow: auto;
+  padding: 8px 10px 14px;
+}
+
+.option-row {
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(170px, 220px) 30px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-bottom: 1px solid #eef1f6;
+}
+
+.option-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  color: #253044;
+  overflow-wrap: anywhere;
+}
+
+.option-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  justify-self: start;
+}
+
+.clear-option {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  color: #687487;
+}
+
+.clear-option:hover {
+  color: #9a3412;
+  background: #fff2e8;
+}
+
+.log-pane pre {
+  margin: 0;
+  padding: 14px;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: #101720;
+  color: #d4dde8;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.status {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status.ok {
+  background: #daf5e8;
+  color: #126344;
+}
+
+.status.fail {
+  background: #fee6df;
+  color: #9a3412;
+}
+
+@media (max-width: 1100px) {
+  .editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(360px, 1fr) 260px;
+  }
+
+  .option-pane,
+  .log-pane {
+    grid-column: 1;
+  }
+}

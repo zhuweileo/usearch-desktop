@@ -16,6 +16,8 @@ make.stdout
 enc_temp_folder/
 .DSStore
 .swp
+desktop/dist/
+desktop/src-tauri/target/
 
 # User-specific files
 *.rsuser

@@ -1,0 +1,32 @@
+{
+  "name": "usearch-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build",
+    "build:engine": "node scripts/build-engine.mjs",
+    "tauri": "tauri",
+    "check:catalog": "node scripts/check-catalog-coverage.mjs",
+    "verify": "npm run build:engine && npm run check:catalog && npm run build && npm audit",
+    "app:dev": "npm run build:engine && tauri dev",
+    "app:build": "npm run build:engine && tauri build",
+    "app:build:ci": "npm run build:engine && tauri build --ci",
+    "app:build:windows": "npm run build:engine && tauri build --ci --bundles nsis"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^6.0.3",
+    "typescript": "^5.5.4",
+    "vite": "^8.1.3"
+  }
+}
