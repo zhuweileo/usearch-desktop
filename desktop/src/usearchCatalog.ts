@@ -301,14 +301,14 @@ export interface OptionDefinition {
 const commandSet = new Set<string>(COMMAND_NAMES);
 
 function commandGroup(name: CommandName): string {
-  if (name.startsWith("cluster_") || name === "closed_ref" || name === "otutab") return "Clustering";
+  if (name.startsWith("cluster_") || name === "closed_ref" || name === "otutab") return "聚类";
   if (name.startsWith("fastq_")) return "FASTQ";
   if (name.startsWith("fastx_")) return "FASTX";
-  if (name.startsWith("usearch_") || name === "search_16s") return "Search";
-  if (name.includes("sintax")) return "Taxonomy";
-  if (name.includes("uchime") || name === "unoise3") return "Amplicon";
-  if (name.includes("udb")) return "Database";
-  return "Utility";
+  if (name.startsWith("usearch_") || name === "search_16s") return "搜索";
+  if (name.includes("sintax")) return "物种注释";
+  if (name.includes("uchime") || name === "unoise3") return "扩增子";
+  if (name.includes("udb")) return "数据库";
+  return "工具";
 }
 
 function optionRole(name: string, isCommand: boolean): OptionRole {

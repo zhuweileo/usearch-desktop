@@ -4,6 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
+  ChevronDown,
+  ChevronRight,
   CircleAlert,
   Clipboard,
   FolderOpen,
@@ -19,6 +21,7 @@ import {
   CATALOG_COUNTS,
   COMMANDS,
   NON_COMMAND_OPTIONS,
+  type CommandDefinition,
   type CommandName,
   type OptionDefinition,
   type OptionKind,
@@ -52,6 +55,11 @@ type KindFilter = "all" | OptionKind;
 type RoleFilter = "all" | "input" | "output" | "general";
 type HelpTarget = string;
 
+interface CommandGroup {
+  commands: CommandDefinition[];
+  name: string;
+}
+
 interface ParamHelpPosition {
   left: number;
   maxHeight: number;
@@ -63,11 +71,22 @@ interface ParamHelpPosition {
 const PARAM_HELP_GAP = 8;
 const PARAM_HELP_MARGIN = 16;
 const PARAM_HELP_WIDTH = 340;
+const COMMAND_GROUP_ORDER = ["聚类", "FASTQ", "FASTX", "搜索", "物种注释", "扩增子", "数据库", "工具"];
 
 const defaultPrimaryValues: Partial<Record<CommandName, string>> = {
   version: "show",
   test: "run",
 };
+
+function createExpandedCommandGroups(): Record<string, boolean> {
+  return Object.fromEntries(Array.from(new Set(COMMANDS.map((command) => command.group))).map((group) => [group, true]));
+}
+
+function commandGroupRank(group: string): number {
+  if (group === "工具") return 999;
+  const index = COMMAND_GROUP_ORDER.indexOf(group);
+  return index === -1 ? 900 : index;
+}
 
 function hasTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -80,6 +99,13 @@ function displayName(value: string): string {
 function getInitialValue(option: OptionDefinition): OptionValue {
   if (option.kind === "flag") return false;
   return "";
+}
+
+function hasOptionValue(value: OptionValue): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (typeof value === "string") return value.trim().length > 0;
+  return false;
 }
 
 function kindLabel(kind: OptionKind): string {
@@ -267,14 +293,20 @@ function App() {
   const [optionFilter, setOptionFilter] = useState("");
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [showOnlyValuedOptions, setShowOnlyValuedOptions] = useState(false);
+  const [expandedCommandGroups, setExpandedCommandGroups] = useState<Record<string, boolean>>(
+    createExpandedCommandGroups,
+  );
   const [workingDirectory, setWorkingDirectory] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [lastResult, setLastResult] = useState<RunResult | null>(null);
   const [isDocOpen, setIsDocOpen] = useState(false);
   const [activeHelp, setActiveHelp] = useState<HelpTarget | null>(null);
+  const [toolbarFeedback, setToolbarFeedback] = useState("");
   const docButtonRef = useRef<HTMLButtonElement | null>(null);
   const docPopoverRef = useRef<HTMLElement | null>(null);
+  const toolbarFeedbackTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!hasTauriRuntime()) return undefined;
@@ -290,11 +322,19 @@ function App() {
       }
       cleanup = unlisten;
     }).catch((error) => {
-      setLogs((items) => [...items, `[error] Failed to attach output listener: ${String(error)}`]);
+      setLogs((items) => [...items, `[错误] 监听运行输出失败：${String(error)}`]);
     });
     return () => {
       cancelled = true;
       cleanup?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toolbarFeedbackTimerRef.current !== null) {
+        window.clearTimeout(toolbarFeedbackTimerRef.current);
+      }
     };
   }, []);
 
@@ -381,15 +421,35 @@ function App() {
     );
   }, [commandFilter]);
 
+  const groupedCommands = useMemo<CommandGroup[]>(() => {
+    const groups = new Map<string, CommandDefinition[]>();
+    for (const command of filteredCommands) {
+      const commands = groups.get(command.group) ?? [];
+      commands.push(command);
+      groups.set(command.group, commands);
+    }
+    return Array.from(groups, ([name, commands]) => ({ name, commands })).sort((a, b) => {
+      const rankDiff = commandGroupRank(a.name) - commandGroupRank(b.name);
+      if (rankDiff !== 0) return rankDiff;
+      return a.name.localeCompare(b.name);
+    });
+  }, [filteredCommands]);
+
   const editableOptions = useMemo(() => {
     const q = optionFilter.trim().toLowerCase();
     return NON_COMMAND_OPTIONS.filter((option) => {
       if (kindFilter !== "all" && option.kind !== kindFilter) return false;
       if (roleFilter !== "all" && option.role !== roleFilter) return false;
+      if (showOnlyValuedOptions && !hasOptionValue(optionValues[option.name])) return false;
       if (!q) return true;
       return option.name.includes(q) || option.kind.includes(q) || option.role.includes(q);
     });
-  }, [kindFilter, optionFilter, roleFilter]);
+  }, [kindFilter, optionFilter, optionValues, roleFilter, showOnlyValuedOptions]);
+
+  const valuedOptionCount = useMemo(
+    () => NON_COMMAND_OPTIONS.filter((option) => hasOptionValue(optionValues[option.name])).length,
+    [optionValues],
+  );
 
   const args = useMemo(
     () => buildUsearchArgs(selectedCommand, primaryValue, optionValues, NON_COMMAND_OPTIONS),
@@ -405,11 +465,19 @@ function App() {
     }));
   }
 
+  function toggleCommandGroup(group: string) {
+    setExpandedCommandGroups((current) => ({
+      ...current,
+      [group]: !(current[group] ?? true),
+    }));
+  }
+
   function resetForm() {
     setPrimaryValues(defaultPrimaryValues);
     setOptionValues({});
     setLogs([]);
     setLastResult(null);
+    showToolbarFeedback("已重置");
   }
 
   function applyExample(example: CommandExample) {
@@ -422,14 +490,31 @@ function App() {
   }
 
   async function copyPreview() {
-    await navigator.clipboard.writeText(preview);
+    try {
+      await navigator.clipboard.writeText(preview);
+      showToolbarFeedback("已复制");
+    } catch (error) {
+      showToolbarFeedback("复制失败");
+      setLogs((items) => [...items, `[错误] 复制命令失败：${String(error)}`]);
+    }
+  }
+
+  function showToolbarFeedback(message: string) {
+    setToolbarFeedback(message);
+    if (toolbarFeedbackTimerRef.current !== null) {
+      window.clearTimeout(toolbarFeedbackTimerRef.current);
+    }
+    toolbarFeedbackTimerRef.current = window.setTimeout(() => {
+      setToolbarFeedback("");
+      toolbarFeedbackTimerRef.current = null;
+    }, 1400);
   }
 
   async function chooseWorkingDirectory() {
     if (!hasTauriRuntime()) {
       setLogs((items) => [
         ...items,
-        "[error] Folder selection is only available inside the Tauri desktop app.",
+        "[错误] 文件夹选择功能只能在 Tauri 桌面端中使用。",
       ]);
       return;
     }
@@ -438,14 +523,14 @@ function App() {
       const selected = await open({
         directory: true,
         multiple: false,
-        title: "Select working directory",
+        title: "选择工作目录",
       });
 
       if (typeof selected === "string") {
         setWorkingDirectory(selected);
       }
     } catch (error) {
-      setLogs((items) => [...items, `[error] Failed to open folder picker: ${String(error)}`]);
+      setLogs((items) => [...items, `[错误] 打开文件夹选择器失败：${String(error)}`]);
     }
   }
 
@@ -457,7 +542,7 @@ function App() {
       setLastResult({ code: null, success: false });
       setLogs((items) => [
         ...items,
-        "[error] Native execution is only available inside the Tauri desktop app.",
+        "[错误] 原生命令执行只能在 Tauri 桌面端中使用。",
       ]);
       setIsRunning(false);
       return;
@@ -473,11 +558,11 @@ function App() {
       setLastResult(result);
       setLogs((items) => [
         ...items,
-        `[exit] ${result.code ?? "signal"}${result.success ? "" : " (failed)"}`,
+        `[退出] ${result.code ?? "信号"}${result.success ? "" : "（失败）"}`,
       ]);
     } catch (error) {
       setLastResult({ code: null, success: false });
-      setLogs((items) => [...items, `[error] ${String(error)}`]);
+      setLogs((items) => [...items, `[错误] ${String(error)}`]);
     } finally {
       setIsRunning(false);
     }
@@ -500,12 +585,12 @@ function App() {
 
   return (
     <main className="app-shell">
-      <aside className="sidebar" aria-label="Command list">
+      <aside className="sidebar" aria-label="命令列表">
         <div className="brand">
           <Terminal size={22} aria-hidden="true" />
           <div>
-            <h1>USEARCH Desktop</h1>
-            <p>{CATALOG_COUNTS.commands} commands / {CATALOG_COUNTS.totalOptions} options</p>
+            <h1>USEARCH 桌面端</h1>
+            <p>{CATALOG_COUNTS.commands} 个命令 / {CATALOG_COUNTS.totalOptions} 个参数</p>
           </div>
         </div>
 
@@ -514,26 +599,54 @@ function App() {
           <input
             value={commandFilter}
             onChange={(event) => setCommandFilter(event.target.value)}
-            placeholder="Search commands"
+            placeholder="搜索命令"
           />
         </label>
 
         <div className="command-list">
-          {filteredCommands.map((command) => (
-            <button
-              className={command.name === selectedCommand ? "command-row active" : "command-row"}
-              key={command.name}
-              onClick={() => setSelectedCommand(command.name)}
-              type="button"
-            >
-              <span>{displayName(command.name)}</span>
-              <small>{command.group}</small>
-            </button>
-          ))}
+          {groupedCommands.length ? groupedCommands.map((group) => {
+            const isExpanded = expandedCommandGroups[group.name] ?? true;
+            return (
+              <section className="command-group" key={group.name}>
+                <button
+                  aria-expanded={isExpanded}
+                  className="command-group-header"
+                  onClick={() => toggleCommandGroup(group.name)}
+                  type="button"
+                >
+                  {isExpanded ? (
+                    <ChevronDown size={15} aria-hidden="true" />
+                  ) : (
+                    <ChevronRight size={15} aria-hidden="true" />
+                  )}
+                  <span>{group.name}</span>
+                  <small>{group.commands.length}</small>
+                </button>
+
+                {isExpanded ? (
+                  <div className="command-group-body">
+                    {group.commands.map((command) => (
+                      <button
+                        className={command.name === selectedCommand ? "command-row active" : "command-row"}
+                        key={command.name}
+                        onClick={() => setSelectedCommand(command.name)}
+                        title={command.name}
+                        type="button"
+                      >
+                        <span>{displayName(command.name)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            );
+          }) : (
+            <div className="command-empty">没有符合条件的命令。</div>
+          )}
         </div>
       </aside>
 
-      <section className="workspace" aria-label="Command editor">
+      <section className="workspace" aria-label="命令编辑器">
         <header className="workspace-header">
           <div className="workspace-title">
             <p className="eyebrow">{selectedDefinition.group}</p>
@@ -599,7 +712,7 @@ function App() {
                     </ul>
                   ) : null}
 
-                  <div className="example-list" aria-label="Command examples">
+                  <div className="example-list" aria-label="命令示例">
                     {selectedDoc.examples.map((example) => (
                       <button
                         className="example-card"
@@ -618,22 +731,27 @@ function App() {
             </div>
           </div>
           <div className="toolbar">
-            <button className="icon-button" onClick={resetForm} title="Reset form" type="button">
+            <button className="icon-button" onClick={resetForm} title="重置表单" type="button">
               <RotateCcw size={17} aria-hidden="true" />
             </button>
-            <button className="icon-button" onClick={copyPreview} title="Copy command" type="button">
+            <button className="icon-button" onClick={copyPreview} title="复制命令" type="button">
               <Clipboard size={17} aria-hidden="true" />
             </button>
             <button
               className="run-button"
               disabled={isRunning}
               onClick={runCommand}
-              title="Run USEARCH"
+              title="运行 USEARCH"
               type="button"
             >
               <Play size={18} aria-hidden="true" />
-              {isRunning ? "Running" : "Run"}
+              {isRunning ? "运行中" : "运行"}
             </button>
+            {toolbarFeedback ? (
+              <span className="toolbar-feedback" role="status">
+                {toolbarFeedback}
+              </span>
+            ) : null}
           </div>
         </header>
 
@@ -641,19 +759,19 @@ function App() {
           <section className="pane command-pane">
             <div className="pane-title">
               <Settings size={18} aria-hidden="true" />
-              <h3>Execution</h3>
+              <h3>执行设置</h3>
             </div>
 
             <div className="field">
-              <span>Working directory</span>
+              <span>工作目录</span>
               <div className="directory-picker">
                 <div className={workingDirectory ? "directory-value" : "directory-value empty"}>
-                  {workingDirectory || "No folder selected"}
+                  {workingDirectory || "未选择文件夹"}
                 </div>
                 <button
                   className="icon-button"
                   onClick={chooseWorkingDirectory}
-                  title="Choose working directory"
+                  title="选择工作目录"
                   type="button"
                 >
                   <FolderOpen size={17} aria-hidden="true" />
@@ -662,7 +780,7 @@ function App() {
                   <button
                     className="icon-button"
                     onClick={() => setWorkingDirectory("")}
-                    title="Clear working directory"
+                    title="清空工作目录"
                     type="button"
                   >
                     <X size={16} aria-hidden="true" />
@@ -673,11 +791,11 @@ function App() {
 
             <div className="field">
               <div className="field-label-row">
-                <span>Primary input (-{selectedCommand})</span>
+                <span>主输入参数 (-{selectedCommand})</span>
                 {renderParameterHelp("primary", `-${selectedCommand}`, primaryDoc)}
               </div>
               <input
-                aria-label={`Primary input -${selectedCommand}`}
+                aria-label={`主输入参数 -${selectedCommand}`}
                 value={primaryValue}
                 onChange={(event) =>
                   setPrimaryValues((current) => ({
@@ -685,12 +803,12 @@ function App() {
                     [selectedCommand]: event.target.value,
                   }))
                 }
-                placeholder="Input value for the selected command"
+                placeholder="请输入当前命令的主输入值"
               />
             </div>
 
-            <div className="preview-block" aria-label="Generated command">
-              <span>Command preview</span>
+            <div className="preview-block" aria-label="生成的命令">
+              <span>命令预览</span>
               <code>{preview}</code>
             </div>
           </section>
@@ -698,7 +816,7 @@ function App() {
           <section className="pane option-pane">
             <div className="pane-title">
               <Settings size={18} aria-hidden="true" />
-              <h3>Complete Option Editor</h3>
+              <h3>完整参数编辑器</h3>
             </div>
 
             <div className="filters">
@@ -707,26 +825,38 @@ function App() {
                 <input
                   value={optionFilter}
                   onChange={(event) => setOptionFilter(event.target.value)}
-                  placeholder="Search every CLI option"
+                  placeholder="搜索全部 CLI 参数"
                 />
               </label>
               <select value={kindFilter} onChange={(event) => setKindFilter(event.target.value as KindFilter)}>
-                <option value="all">All types</option>
-                <option value="flag">Flags</option>
-                <option value="string">Strings</option>
-                <option value="unsigned">Unsigned</option>
-                <option value="float">Floats</option>
+                <option value="all">全部类型</option>
+                <option value="flag">开关</option>
+                <option value="string">文本</option>
+                <option value="unsigned">整数</option>
+                <option value="float">小数</option>
               </select>
               <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as RoleFilter)}>
-                <option value="all">All roles</option>
-                <option value="input">Inputs</option>
-                <option value="output">Outputs</option>
-                <option value="general">General</option>
+                <option value="all">全部用途</option>
+                <option value="input">输入</option>
+                <option value="output">输出</option>
+                <option value="general">通用</option>
               </select>
+              <label
+                className={showOnlyValuedOptions ? "value-filter active" : "value-filter"}
+                title="只显示会进入命令预览的参数"
+              >
+                <input
+                  checked={showOnlyValuedOptions}
+                  onChange={(event) => setShowOnlyValuedOptions(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>仅显示有值参数</span>
+                <strong>{valuedOptionCount}</strong>
+              </label>
             </div>
 
             <div className="option-list">
-              {editableOptions.map((option) => {
+              {editableOptions.length ? editableOptions.map((option) => {
                 const value = optionValues[option.name] ?? getInitialValue(option);
                 const optionDoc = getOptionDoc(option);
                 return (
@@ -757,14 +887,14 @@ function App() {
                         value={String(value)}
                       />
                     )}
-                    {value !== "" && value !== false && value !== undefined ? (
+                    {hasOptionValue(value) ? (
                       <button
                         className="clear-option"
                         onClick={(event) => {
                           event.preventDefault();
                           setOption(option, getInitialValue(option));
                         }}
-                        title={`Clear -${option.name}`}
+                        title={`清空 -${option.name}`}
                         type="button"
                       >
                         <X size={14} aria-hidden="true" />
@@ -772,21 +902,23 @@ function App() {
                     ) : null}
                   </div>
                 );
-              })}
+              }) : (
+                <div className="option-empty">没有符合当前筛选条件的参数。</div>
+              )}
             </div>
           </section>
 
           <section className="pane log-pane">
             <div className="pane-title">
               <Terminal size={18} aria-hidden="true" />
-              <h3>Run Log</h3>
+              <h3>运行日志</h3>
               {lastResult ? (
                 <span className={lastResult.success ? "status ok" : "status fail"}>
-                  {lastResult.success ? "OK" : "Failed"}
+                  {lastResult.success ? "成功" : "失败"}
                 </span>
               ) : null}
             </div>
-            <pre>{logs.length ? logs.join("\n") : "No command has been run in this session."}</pre>
+            <pre>{logs.length ? logs.join("\n") : "本次会话还没有运行命令。"}</pre>
           </section>
         </div>
       </section>
