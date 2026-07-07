@@ -377,3 +377,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# skill内的bin不忽略
+!skills/usearch-cli/bin/
+!skills/usearch-cli/bin/**

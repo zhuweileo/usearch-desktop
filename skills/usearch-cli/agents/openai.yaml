@@ -1,0 +1,4 @@
+interface:
+  display_name: "USEARCH CLI"
+  short_description: "Run bundled USEARCH 12 commands"
+  default_prompt: "Use $usearch-cli to run a USEARCH 12 sequence analysis command with the bundled binary."
